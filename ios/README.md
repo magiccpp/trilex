@@ -20,6 +20,15 @@ Pick an iPhone simulator and press Run. To install on a phone, choose your
 team under *Signing & Capabilities* (and change `PRODUCT_BUNDLE_IDENTIFIER` in
 `project.yml` if `io.xiaodong.thriauga` is taken).
 
+### TestFlight, without a Mac
+
+The `TestFlight` workflow archives the app on GitHub, signs it with Apple's
+cloud-managed certificate and uploads it. It runs on every push that touches
+`ios/`, on demand, and monthly so the 90-day TestFlight expiry never bites.
+It needs the paid Apple Developer Program and four repository secrets,
+listed at the top of `.github/workflows/testflight.yml`; without them it
+skips. Scheduled and on-demand runs only work once the workflow is on `main`.
+
 The Xcode project is generated rather than committed, so it never conflicts;
 edit `project.yml` instead.
 
