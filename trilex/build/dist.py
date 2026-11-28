@@ -1,4 +1,4 @@
-"""Build the Linux and Windows installer archives.
+"""Build the Linux, Windows and macOS installer archives.
 
 Two flavours per platform:
 
@@ -356,6 +356,22 @@ def build_linux(png, data_files, suffix=""):
     return tgz
 
 
+def build_macos(png, data_files, suffix=""):
+    """Same layout as the Linux archive; the installer scripts are the ones
+    at the repository root, so they also run from a source checkout."""
+    tgz = OUT / f"thriauga-{VERSION}-macos{suffix}.tar.gz"
+    tgz.unlink(missing_ok=True)
+    base = f"thriauga-{VERSION}"
+    with tarfile.open(tgz, "w:gz", compresslevel=1 if data_files else 9) as tar:
+        for rel in source_files() + ["install-mac.command", "uninstall-mac.command"]:
+            tar.add(ROOT / rel, arcname=f"{base}/{rel}")
+        if png:
+            tar.add(png, arcname=f"{base}/trilex.png")
+        for f in data_files:
+            tar.add(f, arcname=f"{base}/data/{f.name}")
+    return tgz
+
+
 def build_windows(ico, data_files, suffix=""):
     zpath = OUT / f"thriauga-{VERSION}-windows{suffix}.zip"
     zpath.unlink(missing_ok=True)
@@ -376,7 +392,8 @@ def build():
     OUT.mkdir(parents=True, exist_ok=True)
     png, ico = make_icon()
     artifacts = [("linux", build_linux(png, [])),
-                 ("windows", build_windows(ico, []))]
+                 ("windows", build_windows(ico, [])),
+                 ("macos", build_macos(png, []))]
 
     data_files = [PACKS / f for f in DATA_FILES]
     missing = [f.name for f in data_files if not f.exists()]
@@ -385,6 +402,7 @@ def build():
     else:
         artifacts.append(("linux-full", build_linux(png, data_files, "-full")))
         artifacts.append(("windows-full", build_windows(ico, data_files, "-full")))
+        artifacts.append(("macos-full", build_macos(png, data_files, "-full")))
 
     index = {"version": VERSION, "built": time.strftime("%Y-%m-%d"), "files": {}}
     for label, path in artifacts:

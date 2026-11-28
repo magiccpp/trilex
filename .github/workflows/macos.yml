@@ -1,0 +1,65 @@
+name: macOS
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "install-mac.command"
+      - "uninstall-mac.command"
+      - "requirements.txt"
+      - "trilex/*.py"
+      - ".github/workflows/macos.yml"
+
+jobs:
+  install:
+    # The installer, start to finish, on both kinds of Mac.
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15-intel, macos-15]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run the installer
+        run: bash install-mac.command
+      - name: Check the app bundle
+        run: |
+          plutil -lint "$HOME/Applications/Thriauga.app/Contents/Info.plist"
+          test -x "$HOME/Applications/Thriauga.app/Contents/MacOS/Thriauga"
+      - name: Download the dictionary the way first launch does
+        run: |
+          "$HOME/.local/share/trilex/venv/bin/python" - <<'PY'
+          import sys, pathlib
+          sys.path.insert(0, str(pathlib.Path.home() / ".local/share/trilex"))
+          from trilex import packs
+          c = packs.PackClient()
+          c.download_dictionary(c.dictionary_info())
+          assert c.dictionary_installed()
+          PY
+      - name: Open the main window and look a word up
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          "$HOME/.local/share/trilex/venv/bin/python" - <<'PY'
+          import platform, sys, pathlib
+          sys.path.insert(0, str(pathlib.Path.home() / ".local/share/trilex"))
+          import PySide6
+          from PySide6.QtWidgets import QApplication
+          from PySide6.QtMultimedia import QMediaPlayer
+          from trilex import db, gui
+          app = QApplication([])
+          w = gui.MainWindow(dict_path=db.data_dir() / "dict.db")
+          w.show()
+          app.processEvents()
+          for q in ("water", "vatten", "水", "shuijiao", "husen"):
+              assert w.dic.lookup(q).found, q
+          assert w.dic.lookup("watter").did_you_mean
+          print("ok", platform.machine(), "PySide6", PySide6.__version__)
+          PY
+      - name: Uninstall
+        run: |
+          bash uninstall-mac.command --all
+          test ! -e "$HOME/Applications/Thriauga.app"

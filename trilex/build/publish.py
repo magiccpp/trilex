@@ -37,6 +37,8 @@ ASSETS = [
     (f"thriauga-{VERSION}-windows.zip",        DIST),
     (f"thriauga-{VERSION}-linux-full.tar.gz",  DIST),
     (f"thriauga-{VERSION}-windows-full.zip",   DIST),
+    (f"thriauga-{VERSION}-macos.tar.gz",       DIST),
+    (f"thriauga-{VERSION}-macos-full.tar.gz",  DIST),
 ]
 
 

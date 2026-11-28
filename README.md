@@ -40,8 +40,10 @@ Two flavours of installer, from the
 |---|---|---|
 | Linux, everything | `thriauga-1.1.0-linux-full.tar.gz` (~415 MB) | `tar xzf`, then `./install.sh` |
 | Windows, everything | `thriauga-1.1.0-windows-full.zip` (~415 MB) | unzip, double-click `install.bat` |
+| macOS, everything | `thriauga-1.1.0-macos-full.tar.gz` (~415 MB) | `tar xzf`, then `bash install-mac.command` |
 | Linux, small | `thriauga-1.1.0-linux.tar.gz` (~70 KB) | `tar xzf`, then `./install.sh` |
 | Windows, small | `thriauga-1.1.0-windows.zip` (~70 KB) | unzip, double-click `install.bat` |
+| macOS, small | `thriauga-1.1.0-macos.tar.gz` (~70 KB) | `tar xzf`, then `bash install-mac.command` |
 
 The **full** archives carry the dictionary and both media packs; after
 installing, the app never needs the network. The **small** ones carry only the
@@ -52,6 +54,11 @@ Either way a dictionary update never requires a new installer.
 All require **Python 3.10+** already present (`winget install
 Python.Python.3.12` on Windows); each then builds its own isolated virtualenv,
 installs a launcher and a menu shortcut.
+
+**macOS** (Intel and Apple silicon): the installer puts `Thriauga.app` in
+`~/Applications`. Apple's own `python3` is 3.9 and too old; install a newer
+one with `brew install python@3.12` or from python.org. It also runs straight
+from a checkout: `git clone` this repository and `bash install-mac.command`.
 
 > **No native Windows `.exe` is provided.** PyInstaller must run on the
 > platform it targets, and this project is built on Linux. The Windows archive
