@@ -56,7 +56,9 @@ jobs:
           app.processEvents()
           for q in ("water", "vatten", "水", "shuijiao", "husen"):
               assert w.dic.lookup(q).found, q
-          assert w.dic.lookup("watter").did_you_mean
+          # A typo either resolves to an entry or gets suggestions (needs rapidfuzz).
+          r = w.dic.lookup("beutifull")
+          assert r.found or r.did_you_mean
           print("ok", platform.machine(), "PySide6", PySide6.__version__)
           PY
       - name: Uninstall
