@@ -62,13 +62,26 @@ try:
     page.ask_claude()
     dlg = page._tutor
 
-    def follow_up():
-        dlg.input.setText("och i plural?")
-        dlg.send()
+    # Step when each answer has finished rather than after a fixed wait: the
+    # first request on a cold machine can take several seconds.
+    asked = []
 
-    QTimer.singleShot(3000, follow_up)
-    QTimer.singleShot(6000, app.quit)
+    def step():
+        if dlg.worker is not None:
+            return
+        if not asked:
+            asked.append(1)
+            dlg.input.setText("och i plural?")
+            dlg.send()
+        else:
+            app.quit()
+
+    poll = QTimer()
+    poll.timeout.connect(step)
+    poll.start(200)
+    QTimer.singleShot(90000, app.quit)
     app.exec()
+    poll.stop()
     assert [who for who, _ in dlg.turns] == ["you", "claude", "you", "claude"], dlg.turns
     assert dlg.turns[1][1].startswith("Answer 1") and dlg.turns[3][1].startswith("Answer 3")
     sent = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
