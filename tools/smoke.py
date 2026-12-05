@@ -52,7 +52,15 @@ log = Path(tempfile.mkdtemp()) / "requests.jsonl"
 port = "8765"
 server = subprocess.Popen([sys.executable, str(HERE / "fake_claude.py"), port, str(log)])
 try:
-    time.sleep(1.5)
+    import socket
+    for _ in range(150):              # the stand-in can be slow to start
+        try:
+            socket.create_connection(("127.0.0.1", int(port)), timeout=0.2).close()
+            break
+        except OSError:
+            time.sleep(0.2)
+    else:
+        raise SystemExit("the stand-in API server did not start")
     os.environ["ANTHROPIC_BASE_URL"] = f"http://127.0.0.1:{port}"
     os.environ["ANTHROPIC_API_KEY"] = "test-key"
     page = w.search_page
