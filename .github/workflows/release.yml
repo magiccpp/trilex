@@ -1,0 +1,38 @@
+name: Release
+
+# Builds and publishes v<version> (the version in trilex/__init__.py) as a
+# GitHub release, then checks the published result on an Intel Mac, an Apple
+# silicon Mac, Windows and Linux. Run it by hand from the Actions tab:
+# Release -> Run workflow, on main.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y fonts-noto-cjk xz-utils
+          python -m pip install pillow rapidfuzz
+      - name: Build the dictionary and the installers, publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python -m trilex.build.release --publish
+
+  macos:
+    needs: publish
+    uses: ./.github/workflows/macos.yml
+
+  desktop:
+    needs: publish
+    uses: ./.github/workflows/desktop.yml

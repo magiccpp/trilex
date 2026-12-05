@@ -133,6 +133,14 @@ public final class SyncClient: @unchecked Sendable {
         _ = try await call("POST", "/v1/auth/request", body: ["email": email], auth: false)
     }
 
+    /// False when the server only writes sign-in codes to its own log. A
+    /// server with no mail relay accepts the request and sends nothing,
+    /// which otherwise looks exactly like a lost email.
+    public func sendsMail() async -> Bool {
+        guard let health = try? await call("GET", "/v1/health", auth: false) else { return true }
+        return (health["mail"] as? String) != "log"
+    }
+
     public func verify(email: String, code: String) async throws {
         let r = try await call("POST", "/v1/auth/verify",
                                body: ["email": email, "code": code, "device": deviceName], auth: false)

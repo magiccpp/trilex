@@ -95,7 +95,10 @@ private struct SyncSection: View {
         do {
             try await model.requestCode(email: email)
             codeSent = true
-            message = "Code sent. Check your email."
+            message = await model.sync.sendsMail()
+                ? "Code sent. Check your email."
+                : "This server is not set up to send email yet, so no code will arrive. "
+                    + "Its operator can read the code from the server log."
         } catch {
             message = error.localizedDescription
         }

@@ -118,6 +118,17 @@ class SyncClient:
             raise SyncError("Server timed out")
 
     # ------------------------------------------------------------------ auth
+    def sends_mail(self) -> bool:
+        """False when the server only writes sign-in codes to its own log.
+
+        A server that has not been given a mail relay accepts the request and
+        sends nothing, which otherwise looks exactly like a lost email.
+        """
+        try:
+            return self._call("GET", "/v1/health", auth=False).get("mail") != "log"
+        except SyncError:
+            return True               # unknown: do not cry wolf
+
     def request_code(self, email):
         self._call("POST", "/v1/auth/request", {"email": email}, auth=False)
 

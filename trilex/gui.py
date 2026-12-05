@@ -831,9 +831,17 @@ class SyncDialog(QDialog):
         self.client.base_url = self.server.text().strip().rstrip("/")
         if self._busy(self.client.request_code, e) is not None or True:
             if "color" not in self.status.text():
-                self.status.setText(
-                    f"If {e} is a valid address, a code is on its way. "
-                    "It expires in 10 minutes.")
+                if self.client.sends_mail():
+                    self.status.setText(
+                        f"If {e} is a valid address, a code is on its way. "
+                        "It expires in 10 minutes.")
+                else:
+                    self.status.setText(
+                        "<span style='color:#c64600'>This server is not set up "
+                        "to send email yet, so no code will arrive.</span> Its "
+                        "operator can read the code from the server log "
+                        "(<code>docker logs thriauga-sync</code>), or turn "
+                        "email on with MAIL_BACKEND=smtp.")
                 self.code.setFocus()
 
     def sign_in(self):

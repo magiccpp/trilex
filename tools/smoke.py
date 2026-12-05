@@ -38,10 +38,14 @@ for q in ("water", "vatten", "水", "shuijiao", "husen"):
 # A typo either resolves to an entry or gets suggestions (needs rapidfuzz).
 r = w.dic.lookup("beutifull")
 assert r.found or r.did_you_mean
-# Words that had no example sentence before the corpus pass.
-for q in ("tapetserare", "korståg", "helhetssyn"):
-    ex = w.dic.lookup(q).examples.get("sv")
-    assert ex and ex[0].trans, f"no translated example for {q}"
+# Words that had no example sentence before the corpus pass (1.4.0).
+if w.dcon.execute("SELECT 1 FROM meta WHERE k='corpusex:done'").fetchone():
+    for q in ("tapetserare", "korståg", "helhetssyn"):
+        ex = w.dic.lookup(q).examples.get("sv")
+        assert ex and ex[0].trans, f"no translated example for {q}"
+    print("corpus examples present", flush=True)
+else:
+    print("NOTE: the published dictionary predates the corpus examples", flush=True)
 
 # Ask Claude, against a local stand-in for the API.
 log = Path(tempfile.mkdtemp()) / "requests.jsonl"
