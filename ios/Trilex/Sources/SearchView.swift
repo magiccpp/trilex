@@ -99,6 +99,7 @@ struct ResultView: View {
     @Environment(AppModel.self) private var model
     @State private var result: LookupResult?
     @State private var page: Page?
+    @State private var asking = false
 
     var body: some View {
         ScrollView {
@@ -116,11 +117,22 @@ struct ResultView: View {
         .toolbar {
             if let result, let e = result.entries.first {
                 ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        asking = true
+                    } label: {
+                        Image(systemName: "sparkles")
+                    }
+                    .accessibilityLabel("Ask Claude how this word is used")
+                }
+                ToolbarItem(placement: .topBarTrailing) {
                     SaveButton(saved: model.isSaved(lang: e.lang, word: e.word)) {
                         model.toggleSave(result)
                     }
                 }
             }
+        }
+        .sheet(isPresented: $asking) {
+            if let result { TutorView(result: result) }
         }
         .task(id: query) { await load() }
     }

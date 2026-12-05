@@ -283,7 +283,7 @@ if not exist "%APP_DIR%\venv" ( echo Run install.bat first. & pause & exit /b 1 
 "%APP_DIR%\venv\Scripts\python.exe" -m pip install --quiet pyinstaller
 pushd "%APP_DIR%"
 "%APP_DIR%\venv\Scripts\pyinstaller.exe" --noconfirm --windowed --name Thriauga ^
-    --collect-all PySide6 --hidden-import rapidfuzz ^
+    --collect-all PySide6 --hidden-import rapidfuzz --collect-all anthropic ^
     %IF_ICON% trilex.py
 popd
 echo.

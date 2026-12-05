@@ -21,7 +21,7 @@ from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog,
                                QVBoxLayout, QWidget, QInputDialog,
                                QProgressBar, QGroupBox)
 
-from . import db, packs, render, srs, sync, theme
+from . import db, packs, render, srs, sync, theme, tutor
 
 # QtMultimedia depends on a platform backend (GStreamer on Linux, Media
 # Foundation on Windows). If it is missing the app must still run - just
@@ -318,10 +318,17 @@ class SearchPage(QWidget):
         self.save_b.setMinimumHeight(38)
         self.save_b.clicked.connect(self.save_current)
         self.save_b.setEnabled(False)
+        self.ask_b = QPushButton("Ask Claude")
+        self.ask_b.setToolTip(f"Chat with {tutor.MODEL_NAME} about how this "
+                              "word is used (Ctrl+K)")
+        self.ask_b.setMinimumHeight(38)
+        self.ask_b.clicked.connect(self.ask_claude)
+        self.ask_b.setEnabled(False)
+        self._tutor = None
 
         top = QHBoxLayout()
         top.setSpacing(6)
-        for w in (self.back_b, self.fwd_b, self.box, self.save_b):
+        for w in (self.back_b, self.fwd_b, self.box, self.save_b, self.ask_b):
             top.addWidget(w)
         lay = QVBoxLayout(self)
         lay.setContentsMargins(10, 10, 10, 6)
@@ -389,7 +396,17 @@ class SearchPage(QWidget):
         self.view.setHtml(render.render(self.result, self.theme_fn()))
         self.view.verticalScrollBar().setValue(0)
         self.save_b.setEnabled(self.result.found)
+        self.ask_b.setEnabled(self.result.found)
         self._sync_save()
+
+    def ask_claude(self):
+        if not (self.result and self.result.found):
+            return
+        if self._tutor is not None:
+            self._tutor.close()
+        self._tutor = TutorDialog(self.result, self.window())
+        self._tutor.show()
+        self._tutor.begin()
 
     def _sync_save(self):
         if not (self.result and self.result.found):
@@ -440,7 +457,7 @@ class SearchPage(QWidget):
             <div class="row"><a href="q:watter">watter</a>
               <span class="gl">a misspelling — suggestions appear</span></div>
             <h2>Keys</h2>
-            <div class="row note">Ctrl+L focus search &nbsp;·&nbsp; Ctrl+D save word
+            <div class="row note">Ctrl+L focus search &nbsp;·&nbsp; Ctrl+D save word &nbsp;·&nbsp; Ctrl+K ask Claude
               &nbsp;·&nbsp; Ctrl+1/2/3 switch tabs &nbsp;·&nbsp; Alt+←/→ history</div>
           </div>""")
 
@@ -840,6 +857,170 @@ class SyncDialog(QDialog):
             self.refresh()
 
 
+# -------------------------------------------------------------------- tutor
+class _TutorWorker(QThread):
+    """Streams one answer off the GUI thread."""
+    chunk = Signal(str)
+    failed = Signal(str)
+
+    def __init__(self, session, text):
+        super().__init__()
+        self.session, self.text = session, text
+
+    def run(self):
+        try:
+            for piece in self.session.ask(self.text):
+                self.chunk.emit(piece)
+        except tutor.TutorError as e:
+            self.failed.emit(str(e))
+        except Exception as e:                      # never take the app down
+            self.failed.emit(f"{type(e).__name__}: {e}")
+
+
+_ORPHANS: set = set()
+
+
+def _keep(thread):
+    """Hold a worker thread until it finishes, whatever happens to its owner."""
+    _ORPHANS.add(thread)
+    thread.finished.connect(lambda: _ORPHANS.discard(thread))
+
+
+class TutorDialog(QDialog):
+    """A conversation with Claude about the word on screen.
+
+    This is the only part of the app that sends anything about what you look
+    up over the network, and only while this window is in use.
+    """
+
+    def __init__(self, result, parent=None):
+        super().__init__(parent)
+        self.result = result
+        self.word = result.entries[0].word
+        self.session = tutor.Tutor(result)
+        self.turns: list[list[str]] = []        # [who, markdown]
+        self.worker = None
+        self.setWindowTitle(f"Ask Claude — {self.word}")
+        self.resize(560, 620)
+
+        self.view = QTextBrowser()
+        self.view.setOpenExternalLinks(True)
+        self.input = QLineEdit()
+        self.input.setPlaceholderText(f"Ask anything about “{self.word}”…")
+        self.input.returnPressed.connect(self.send)
+        self.send_b = QPushButton("Send")
+        self.send_b.clicked.connect(self.send)
+
+        quick = QHBoxLayout()
+        self.quick_b = []
+        for label, prompt in tutor.QUICK:
+            b = QPushButton(label)
+            b.clicked.connect(lambda _=False, p=prompt: self.send(p))
+            quick.addWidget(b)
+            self.quick_b.append(b)
+        quick.addStretch(1)
+        key_b = QPushButton("API key…")
+        key_b.clicked.connect(self.edit_key)
+        quick.addWidget(key_b)
+
+        row = QHBoxLayout()
+        row.addWidget(self.input, 1)
+        row.addWidget(self.send_b)
+        note = QLabel(f"Answers come from {tutor.MODEL_NAME} over the internet, "
+                      "billed to your own Anthropic API key. The word, its "
+                      "entry and your questions are sent; nothing else is.")
+        note.setWordWrap(True)
+        note.setStyleSheet("color: palette(mid);")
+
+        lay = QVBoxLayout(self)
+        lay.addWidget(self.view, 1)
+        lay.addLayout(quick)
+        lay.addLayout(row)
+        lay.addWidget(note)
+
+    def begin(self):
+        """Open with the question the button stands for."""
+        if not tutor.has_credentials() and not self.edit_key():
+            self._paint()
+            return
+        self.send(tutor.OPENING)
+
+    def edit_key(self) -> bool:
+        key, ok = QInputDialog.getText(
+            self, "Anthropic API key",
+            "Paste an API key from console.anthropic.com.\n"
+            "It is stored only on this computer, in the Trilex data folder.\n"
+            "Leave empty to remove a stored key.",
+            QLineEdit.Password, tutor.saved_key())
+        if not ok:
+            return False
+        tutor.save_key(key)
+        self.session._client = None
+        return bool(key.strip()) or tutor.has_credentials()
+
+    def send(self, text=None):
+        typed = not isinstance(text, str)
+        text = (self.input.text() if typed else text).strip()
+        if not text or self.worker is not None:
+            return
+        if typed:
+            self.input.clear()
+        self.turns.append(["you", text])
+        self.turns.append(["claude", ""])
+        self._set_busy(True)
+        self.worker = _TutorWorker(self.session, text)
+        self.worker.chunk.connect(self._chunk)
+        self.worker.failed.connect(self._failed)
+        self.worker.finished.connect(self._finished)
+        self.worker.start()
+
+    def _set_busy(self, busy):
+        for b in [self.send_b, *self.quick_b]:
+            b.setEnabled(not busy)
+        self._paint()
+
+    def _chunk(self, piece):
+        self.turns[-1][1] += piece
+        self._paint()
+
+    def _failed(self, msg):
+        if self.turns and self.turns[-1][0] == "claude" and not self.turns[-1][1]:
+            self.turns.pop()
+        self.turns.append(["error", msg])
+
+    def _finished(self):
+        self.worker = None
+        self._set_busy(False)
+        self.input.setFocus()
+
+    def _paint(self):
+        parts = []
+        if not self.turns:
+            parts.append("*Set an API key to start, then ask about "
+                         f"**{self.word}**.*")
+        for who, text in self.turns:
+            if who == "you":
+                parts.append(f"**You:** {text}")
+            elif who == "error":
+                parts.append(f"*⚠ {text}*")
+            else:
+                parts.append(text or "*…*")
+        self.view.setMarkdown("\n\n---\n\n".join(parts))
+        bar = self.view.verticalScrollBar()
+        bar.setValue(bar.maximum())
+
+    def closeEvent(self, ev):
+        if self.worker is not None:
+            # Let the request finish quietly rather than kill a thread; the
+            # module keeps the worker alive until it has.
+            w, self.worker = self.worker, None
+            w.chunk.disconnect()
+            w.failed.disconnect()
+            w.finished.disconnect()
+            _keep(w)
+        super().closeEvent(ev)
+
+
 # ---------------------------------------------------------------- first run
 class FirstRunDialog(QDialog):
     """Fetches the dictionary on first launch.
@@ -936,17 +1117,107 @@ class _DictWorker(QThread):
     done_ok = Signal()
     failed = Signal(str)
 
-    def __init__(self, client, info):
+    def __init__(self, client, info, stage=False):
         super().__init__()
-        self.client, self.info = client, info
+        self.client, self.info, self.stage = client, info, stage
 
     def run(self):
         try:
             self.client.download_dictionary(
-                self.info, progress=lambda d, t: self.progress.emit(d, t))
+                self.info, progress=lambda d, t: self.progress.emit(d, t),
+                stage=self.stage)
             self.done_ok.emit()
         except Exception as e:
             self.failed.emit(str(e))
+
+
+class _UpdateCheck(QThread):
+    """Asks the release manifest whether a newer dictionary exists."""
+    found = Signal(object)
+    failed = Signal(str)
+
+    def __init__(self, client):
+        super().__init__()
+        self.client = client
+
+    def run(self):
+        try:
+            self.found.emit(self.client.dictionary_update())
+        except Exception as e:
+            self.failed.emit(str(e))
+
+
+class UpdateDialog(QDialog):
+    """Downloads a newer dictionary beside the one in use.
+
+    The running app keeps the old file open, so the new one is staged and
+    swapped in the next time Trilex starts.
+    """
+
+    def __init__(self, data_dir, parent=None):
+        super().__init__(parent)
+        self.client = packs.PackClient(data_dir=data_dir)
+        self.info = None
+        self.worker = None
+        self.setWindowTitle("Update dictionary")
+        self.setMinimumWidth(480)
+        self.body = QLabel("Checking for a newer dictionary…")
+        self.body.setWordWrap(True)
+        self.bar = QProgressBar()
+        self.bar.setRange(0, 100)
+        self.bar.setVisible(False)
+        self.get_b = QPushButton("Download")
+        self.get_b.setVisible(False)
+        self.get_b.clicked.connect(self.start)
+        self.close_b = QPushButton("Close")
+        self.close_b.clicked.connect(self.reject)
+        row = QHBoxLayout()
+        row.addStretch(1)
+        row.addWidget(self.close_b)
+        row.addWidget(self.get_b)
+        lay = QVBoxLayout(self)
+        lay.addWidget(self.body)
+        lay.addWidget(self.bar)
+        lay.addLayout(row)
+        self.check = _UpdateCheck(self.client)
+        self.check.found.connect(self._found)
+        self.check.failed.connect(self._failed)
+        _keep(self.check)
+        self.check.start()
+
+    def _found(self, info):
+        self.info = info
+        if not info:
+            self.body.setText("Your dictionary is up to date.")
+            return
+        self.body.setText(
+            f"A newer dictionary is available "
+            f"(<b>{info['bytes'] / 1048576:.0f} MB</b> download).<br><br>"
+            "You can keep using Trilex while it downloads; the new dictionary "
+            "takes over the next time you start the app.")
+        self.get_b.setVisible(True)
+
+    def start(self):
+        self.get_b.setEnabled(False)
+        self.bar.setVisible(True)
+        self.body.setText("Downloading… you can close this window.")
+        self.worker = _DictWorker(self.client, self.info, stage=True)
+        self.worker.progress.connect(
+            lambda d, t: self.bar.setValue(int(100 * d / max(t, 1))))
+        self.worker.done_ok.connect(self._done)
+        self.worker.failed.connect(self._failed)
+        _keep(self.worker)                    # outlives the dialog
+        self.worker.start()
+
+    def _done(self):
+        self.bar.setVisible(False)
+        self.body.setText("<b>Downloaded.</b> Quit Trilex (File → Quit) and "
+                          "open it again to use the new dictionary.")
+
+    def _failed(self, msg):
+        self.bar.setVisible(False)
+        self.get_b.setEnabled(True)
+        self.body.setText(f"<span style='color:#c64600'>{msg}</span>")
 
 
 # ------------------------------------------------------------------ add-ons
@@ -1179,6 +1450,7 @@ class MainWindow(QMainWindow):
         QTimer.singleShot(150, self.search_page.box.setFocus)
         QTimer.singleShot(400, self._warm)
         QTimer.singleShot(1500, self._auto_sync)
+        QTimer.singleShot(4000, self._check_update)
 
     def theme(self):
         return theme_from(self.palette(), self.font_size)
@@ -1244,6 +1516,8 @@ class MainWindow(QMainWindow):
                             triggered=self.open_sync))
         m.addAction(QAction("Add-ons (images && audio)…", self,
                             triggered=self.open_addons))
+        m.addAction(QAction("Update dictionary…", self,
+                            triggered=self.open_update))
         v = self.menuBar().addMenu("&View")
         v.addAction(QAction("Larger text", self, shortcut=QKeySequence.ZoomIn,
                             triggered=lambda: self._zoom(+1)))
@@ -1259,6 +1533,8 @@ class MainWindow(QMainWindow):
         QShortcut(QKeySequence("Ctrl+D"), self,
                   activated=self.search_page.save_current)
         QShortcut(QKeySequence("Ctrl+P"), self, activated=self._play)
+        QShortcut(QKeySequence("Ctrl+K"), self,
+                  activated=self.search_page.ask_claude)
         for i in range(3):
             QShortcut(QKeySequence(f"Ctrl+{i+1}"), self,
                       activated=lambda i=i: self.tabs.setCurrentIndex(i))
@@ -1369,6 +1645,28 @@ class MainWindow(QMainWindow):
         if self.search_page.result:
             self.search_page._show(
                 self.search_page.history[self.search_page.hpos])
+
+    def _own_dictionary(self) -> bool:
+        return self.dict_path.resolve() == (db.data_dir() / "dict.db").resolve()
+
+    def open_update(self):
+        if not self._own_dictionary():
+            QMessageBox.information(
+                self, "Update dictionary",
+                f"This copy reads its dictionary from\n{self.dict_path}\n"
+                "which Trilex did not download, so it is left alone.")
+            return
+        UpdateDialog(db.data_dir(), self).exec()
+
+    def _check_update(self):
+        """Quietly mention a newer dictionary; never blocks or nags."""
+        if not self._own_dictionary():
+            return
+        check = _UpdateCheck(packs.PackClient(data_dir=db.data_dir()))
+        check.found.connect(lambda info: info and self.status.showMessage(
+            "A newer dictionary is available — File → Update dictionary…", 15000))
+        _keep(check)
+        check.start()
 
     def open_sync(self):
         SyncDialog(self.sync, self.book, self).exec()
@@ -1486,6 +1784,10 @@ def main(argv=None):
     dark = app.palette().window().color().lightness() < 128
     app.setStyleSheet(theme.stylesheet(theme.palette(dark), f.pointSize() or 10))
 
+    try:
+        packs.PackClient.apply_staged(db.data_dir())
+    except OSError as e:                      # keep the old dictionary
+        sys.stderr.write(f"could not install the downloaded dictionary: {e}\n")
     path = db.data_dir() / "dict.db"
     local = Path(__file__).resolve().parents[1] / "data/dict.db"
     if not path.exists() and local.exists():

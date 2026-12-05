@@ -6,6 +6,7 @@ struct SettingsView: View {
         NavigationStack {
             Form {
                 SyncSection()
+                ClaudeSection()
                 AddOnsSection()
                 ReviewSection()
                 DictionarySection()
@@ -111,6 +112,42 @@ private struct SyncSection: View {
         } catch {
             message = error.localizedDescription
         }
+    }
+}
+
+// ----------------------------------------------------------------- claude
+/// The API key behind the ✦ button on a word.
+private struct ClaudeSection: View {
+    @State private var stored = !ClaudeKey.load().isEmpty
+    @State private var draft = ""
+
+    var body: some View {
+        Section {
+            if stored {
+                LabeledContent("API key", value: "Saved in Keychain")
+                Button("Remove key", role: .destructive) {
+                    ClaudeKey.save("")
+                    stored = false
+                }
+            } else {
+                SecureField("sk-ant-…", text: $draft)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                Button("Save key") {
+                    ClaudeKey.save(draft)
+                    draft = ""
+                    stored = !ClaudeKey.load().isEmpty
+                }
+                .disabled(draft.trimmingCharacters(in: .whitespaces).count < 8)
+            }
+        } header: {
+            Text("Ask Claude")
+        } footer: {
+            Text("Tap ✦ on any word to ask \(TutorPrompt.modelName) how it is used. Optional: it needs "
+                 + "your own Anthropic API key and an internet connection. Only the word, its entry and "
+                 + "your questions are sent.")
+        }
+        .onAppear { stored = !ClaudeKey.load().isEmpty }
     }
 }
 
@@ -254,6 +291,8 @@ private struct SourcesView: View {
         ("Folkets lexikon", "Swedish ↔ English entries", "CC BY-SA 2.5"),
         ("Wiktionary via wiktextract", "Entries, etymologies, inflections, translations", "CC BY-SA 4.0 / GFDL"),
         ("Tatoeba", "Aligned example sentences", "CC BY 2.0 FR"),
+        ("Europarl", "Example sentences from European Parliament proceedings, via OPUS", "Public domain"),
+        ("Wikipedia", "Example sentences from the OPUS wikimedia and WikiMatrix corpora", "CC BY-SA 4.0"),
         ("Wikimedia Commons", "Illustrations and pronunciation recordings", "Per file, shown in the app"),
     ]
 

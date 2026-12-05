@@ -178,14 +178,55 @@ class PackClient:
         p = self.dir / "dict.db"
         return p.exists() and p.stat().st_size > 10 * 1048576
 
-    def download_dictionary(self, info, progress=None, cancel=None) -> Path:
+    # A dictionary update cannot replace the file the running app has open
+    # (Windows refuses outright), so it is staged beside it and swapped in by
+    # apply_staged() at the next start.
+    STAGED = "dict.db.new"
+    STAMP = "dict.sha256"
+
+    def installed_sha(self) -> str:
+        try:
+            return (self.dir / self.STAMP).read_text().strip()
+        except OSError:
+            return ""
+
+    def dictionary_update(self):
+        """The published dictionary, if it is newer than the installed one."""
+        info = self.dictionary_info()
+        if not info or not self.dictionary_installed():
+            return None
+        have = self.installed_sha()
+        if have:
+            return info if info.get("sha256") and info["sha256"] != have else None
+        # Installed before stamps existed: fall back to comparing sizes.
+        size = (self.dir / "dict.db").stat().st_size
+        return info if info.get("uncompressed") and info["uncompressed"] != size else None
+
+    @classmethod
+    def apply_staged(cls, data_dir) -> bool:
+        """Swap in a dictionary downloaded during the last session."""
+        d = Path(data_dir)
+        staged, stamp = d / cls.STAGED, d / (cls.STAMP + ".new")
+        if not (staged.exists() and stamp.exists()):
+            return False
+        for suffix in ("-wal", "-shm"):
+            (d / ("dict.db" + suffix)).unlink(missing_ok=True)
+        os.replace(staged, d / "dict.db")
+        os.replace(stamp, d / cls.STAMP)
+        return True
+
+    def download_dictionary(self, info, progress=None, cancel=None,
+                            stage=False) -> Path:
         """Fetch and decompress the dictionary in one pass.
 
         The archive is decompressed as it arrives rather than saved first, so
-        peak disk use is the finished database alone instead of both.
+        peak disk use is the finished database alone instead of both. With
+        `stage`, the result is left for apply_staged() instead of installed.
         """
         self.dir.mkdir(parents=True, exist_ok=True)
-        final = self.dir / "dict.db"
+        final = self.dir / (self.STAGED if stage else "dict.db")
+        stamp = self.dir / (self.STAMP + (".new" if stage else ""))
+        stamp.unlink(missing_ok=True)
         part = self.dir / "dict.db.part"
         part.unlink(missing_ok=True)
 
@@ -220,6 +261,7 @@ class PackClient:
             part.unlink(missing_ok=True)
             raise PackError("Checksum mismatch — the download was corrupted")
         os.replace(part, final)
+        stamp.write_text(digest.hexdigest() + "\n")
         return final
 
     @staticmethod

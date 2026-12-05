@@ -30,6 +30,18 @@ Tatoeba — example sentences
   https://tatoeba.org
   Licence: CC BY 2.0 FR
 
+Europarl — example sentences
+  99,145 sentence pairs from the proceedings of the European Parliament
+  Europarl v8, via OPUS (Tiedemann 2012), https://opus.nlpl.eu/Europarl
+  Philipp Koehn, "Europarl: A Parallel Corpus for Statistical Machine
+  Translation", MT Summit 2005. No known copyright restrictions.
+
+Wikipedia — example sentences
+  80,987 sentences from the OPUS "wikimedia" corpus (articles translated with
+  the Content Translation tool) and from WikiMatrix (Schwenk et al. 2019),
+  https://opus.nlpl.eu/wikimedia · https://opus.nlpl.eu/WikiMatrix
+  Text by Wikipedia contributors. Licence: CC BY-SA 4.0
+
 Wikimedia Commons — illustrations and pronunciation audio
   5,715 images · 30,738 audio recordings
   https://commons.wikimedia.org

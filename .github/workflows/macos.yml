@@ -8,6 +8,7 @@ on:
       - "uninstall-mac.command"
       - "requirements.txt"
       - "trilex/*.py"
+      - "tools/**"
       - ".github/workflows/macos.yml"
 
 jobs:
@@ -29,38 +30,9 @@ jobs:
         run: |
           plutil -lint "$HOME/Applications/Thriauga.app/Contents/Info.plist"
           test -x "$HOME/Applications/Thriauga.app/Contents/MacOS/Thriauga"
-      - name: Download the dictionary the way first launch does
+      - name: Download the dictionary, look words up, ask Claude
         run: |
-          "$HOME/.local/share/trilex/venv/bin/python" - <<'PY'
-          import sys, pathlib
-          sys.path.insert(0, str(pathlib.Path.home() / ".local/share/trilex"))
-          from trilex import packs
-          c = packs.PackClient()
-          c.download_dictionary(c.dictionary_info())
-          assert c.dictionary_installed()
-          PY
-      - name: Open the main window and look a word up
-        env:
-          QT_QPA_PLATFORM: offscreen
-        run: |
-          "$HOME/.local/share/trilex/venv/bin/python" - <<'PY'
-          import platform, sys, pathlib
-          sys.path.insert(0, str(pathlib.Path.home() / ".local/share/trilex"))
-          import PySide6
-          from PySide6.QtWidgets import QApplication
-          from PySide6.QtMultimedia import QMediaPlayer
-          from trilex import db, gui
-          app = QApplication([])
-          w = gui.MainWindow(dict_path=db.data_dir() / "dict.db")
-          w.show()
-          app.processEvents()
-          for q in ("water", "vatten", "水", "shuijiao", "husen"):
-              assert w.dic.lookup(q).found, q
-          # A typo either resolves to an entry or gets suggestions (needs rapidfuzz).
-          r = w.dic.lookup("beutifull")
-          assert r.found or r.did_you_mean
-          print("ok", platform.machine(), "PySide6", PySide6.__version__)
-          PY
+          "$HOME/.local/share/trilex/venv/bin/python" tools/smoke.py "$HOME/.local/share/trilex"
       - name: Uninstall
         run: |
           bash uninstall-mac.command --all

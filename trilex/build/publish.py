@@ -22,15 +22,13 @@ REPO = "magiccpp/trilex"
 BASE = f"https://github.com/{REPO}/releases/latest/download"
 
 # One line for the release notes; clear it after publishing.
-CHANGES = ("Pronunciation audio now follows the system's default output device "
-           "on every play; before, a copy left running in the tray kept playing "
-           "to whichever device was the default when it started, which sounded "
-           "like no audio at all. Since 1.3.0: Help → About Trilex shows the "
-           "version; only one Trilex runs at a time; minimising keeps a taskbar "
-           "button and the tray icon restores the window.")
-
-# The phone-sized dictionary (trilex.build.trim) is uploaded when present.
-MOBILE = ("dict-mobile.db.xz", DIST)
+CHANGES = ("Many more example sentences: 201,094 added from Europarl, "
+           "Wikipedia and by reusing existing sentences, so 60% of Swedish "
+           "entries now show one (was 19%) and 67% of English. New **Ask "
+           "Claude** button (Ctrl+K): chat with Claude Sonnet about how the "
+           "word on screen is used, with your own Anthropic API key. "
+           "File → Update dictionary… fetches a newer dictionary without "
+           "reinstalling. First macOS installer (Intel and Apple silicon).")
 
 ASSETS = [
     ("dict.db.xz",       PACK_DIR),
@@ -123,12 +121,15 @@ def main():
             f"Offline English / Svenska / 中文 dictionary.\n\n"
             + (f"**What's new:** {CHANGES}\n\n" if CHANGES else "")
             + f"**Everything in one download** (~{full_mb:.0f} MB): "
-            f"`thriauga-{VERSION}-windows-full.zip` or "
+            f"`thriauga-{VERSION}-windows-full.zip`, "
+            f"`thriauga-{VERSION}-macos-full.tar.gz` or "
             f"`thriauga-{VERSION}-linux-full.tar.gz`. Unpack it, run "
-            f"`install.bat` (Windows) or `install.sh` (Linux), and the "
+            f"`install.bat` (Windows), `bash install-mac.command` (macOS) or "
+            f"`install.sh` (Linux), and the "
             f"dictionary, illustrations and pronunciation audio are all "
             f"installed. Nothing further is fetched from the network.\n\n"
-            f"**Small installer** (~70 KB): `thriauga-{VERSION}-windows.zip` "
+            f"**Small installer** (~70 KB): `thriauga-{VERSION}-windows.zip`, "
+            f"`thriauga-{VERSION}-macos.tar.gz` "
             f"or `thriauga-{VERSION}-linux.tar.gz`. Same app; the dictionary "
             f"is fetched on first launch, and images and audio are optional "
             f"from **File → Add-ons**.\n\n"
@@ -144,7 +145,8 @@ def main():
                f"Dictionary, downloaded on first run |\n"
                if mf.get("dictionary") else "")
             + "\nData is derived from CC-CEDICT, Folkets lexikon, Wiktionary, "
-              "Tatoeba and Wikimedia Commons; see NOTICE for attribution.\n")
+              "Tatoeba, Europarl, Wikipedia and Wikimedia Commons; see NOTICE "
+              "for attribution.\n")
         gh("release", "create", tag, "-R", REPO,
            "--title", f"Þríauga {VERSION}", "--notes", notes)
 

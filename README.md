@@ -6,8 +6,8 @@ tables, spaced repetition on a forgetting curve, and optional wordbook sync.
 > **Þríauga** — Old Norse *þrí-* "three" + *auga* "eye". Odin gave one eye at
 > Mímir's well for wisdom; this gives you three, one per tongue.
 
-The dictionary runs **entirely offline**. Only the optional wordbook sync
-touches the network, and only once you sign in.
+The dictionary runs **entirely offline**. Only two optional features touch the
+network: wordbook sync, once you sign in, and **Ask Claude**, when you press it.
 
 ---
 
@@ -20,12 +20,13 @@ touches the network, and only once you sign in.
 | **Fuzzy fallback** | `watter` → water, `beutiful` → beautiful, `vaten` → vatten. ~12 ms. |
 | **Etymology** | 550k prose etymologies. *vatten* → Old Norse *vatn* → Proto-Germanic **watōr* → PIE **wódr̥*. |
 | **Inflections** | Full English conjugation and Swedish declension. Searching `husen` or `ran` resolves to `hus` / `run`. |
-| **Example sentences** | 284,481 sentences across all three languages. The headword is bolded in whatever form it appears. |
+| **Example sentences** | 485,575 sentences across all three languages. The headword is bolded in whatever form it appears. |
 | **Pronunciation audio** | Human recordings from Wikimedia Commons, transcoded to ~3 KB MP3 and stored in the database. Click the speaker or press `Ctrl+P`; review cards play automatically on reveal. |
 | **Illustrations** | Small freely-licensed images for concrete nouns, with attribution. |
 | **Wordbook** | Save words, add notes, export CSV. |
 | **Forgetting curve** | FSRS scheduling; the review queue is ordered by *what you're closest to forgetting*, not by due date. |
 | **Sync** | Optional, email sign-in, multi-device, last-write-wins. |
+| **Ask Claude** | Optional. One button opens a chat with Claude Sonnet about how the word on screen is used: patterns, grammar, more examples, common mistakes. Needs your own Anthropic API key. |
 
 ---
 
@@ -38,12 +39,12 @@ Two flavours of installer, from the
 
 | Platform | Artifact | Steps |
 |---|---|---|
-| Linux, everything | `thriauga-1.1.0-linux-full.tar.gz` (~415 MB) | `tar xzf`, then `./install.sh` |
-| Windows, everything | `thriauga-1.1.0-windows-full.zip` (~415 MB) | unzip, double-click `install.bat` |
-| macOS, everything | `thriauga-1.1.0-macos-full.tar.gz` (~415 MB) | `tar xzf`, then `bash install-mac.command` |
-| Linux, small | `thriauga-1.1.0-linux.tar.gz` (~70 KB) | `tar xzf`, then `./install.sh` |
-| Windows, small | `thriauga-1.1.0-windows.zip` (~70 KB) | unzip, double-click `install.bat` |
-| macOS, small | `thriauga-1.1.0-macos.tar.gz` (~70 KB) | `tar xzf`, then `bash install-mac.command` |
+| Linux, everything | `thriauga-1.4.0-linux-full.tar.gz` (~430 MB) | `tar xzf`, then `./install.sh` |
+| Windows, everything | `thriauga-1.4.0-windows-full.zip` (~430 MB) | unzip, double-click `install.bat` |
+| macOS, everything | `thriauga-1.4.0-macos-full.tar.gz` (~430 MB) | `tar xzf`, then `bash install-mac.command` |
+| Linux, small | `thriauga-1.4.0-linux.tar.gz` (~70 KB) | `tar xzf`, then `./install.sh` |
+| Windows, small | `thriauga-1.4.0-windows.zip` (~70 KB) | unzip, double-click `install.bat` |
+| macOS, small | `thriauga-1.4.0-macos.tar.gz` (~70 KB) | `tar xzf`, then `bash install-mac.command` |
 
 The **full** archives carry the dictionary and both media packs; after
 installing, the app never needs the network. The **small** ones carry only the
@@ -97,6 +98,7 @@ the last committed byte offset.
 .venv/bin/python -m trilex.build.forms           # inflection tables (~20 min)
 .venv/bin/python -m trilex.build.examples        # dictionary + corpus examples (~4 min)
 .venv/bin/python -m trilex.build.senseex         # Wiktionary sense examples (~25 min)
+.venv/bin/python -m trilex.build.corpusex        # fill headwords that still have none (~3 min)
 .venv/bin/python -m trilex.build.images 12000    # illustrations (~90 min)
 .venv/bin/python -m trilex.build.audio           # pronunciation audio (hours)
 .venv/bin/python -m trilex.build.pack            # split media into add-on packs
@@ -140,7 +142,8 @@ and `media-audio.db`, which are the optional packs.
 
 ### Keys
 
-`Ctrl+L` search · `Ctrl+D` save word · `Ctrl+P` play audio · `Ctrl+1/2/3` tabs ·
+`Ctrl+L` search · `Ctrl+D` save word · `Ctrl+P` play audio · `Ctrl+K` ask Claude ·
+`Ctrl+1/2/3` tabs ·
 `Alt+←/→` history · `Ctrl+Shift+S` sync · `Space` reveal · `1`–`4` grade
 
 ---
@@ -288,15 +291,27 @@ correct response to a block is to stop and continue later, not to retry harder.
 
 ## Example sentences
 
-284,481 sentences from three sources, ranked so the most useful appears first:
+485,575 sentences, ranked so the most useful appears first:
 
 | Source | Count | Translated |
 |---|---|---|
-| Tatoeba corpus | 199,356 | 100% |
+| Tatoeba corpus | 202,891 | 100% |
+| Europarl (European Parliament proceedings) | 99,145 | 100% |
+| Wikipedia (OPUS wikimedia + WikiMatrix) | 80,987 | 60% |
 | Wiktionary sense examples | 34,563 | 29% |
 | Folkets dictionary examples | 24,340 | 99% |
 | Wiktionary quotations | 19,755 | 3% |
+| Sentences reused under a second headword | 17,427 | 100% |
 | Folkets idioms | 6,467 | 99% |
+
+The first three passes (Folkets, Tatoeba, Wiktionary) left most headwords with
+nothing to show. `trilex.build.corpusex` then tops up every English and
+Swedish headword holding fewer than three examples: first by filing sentences
+the database already has under the *other* words they contain, then from
+Europarl and Wikipedia translation pairs. A pair is preferred when the
+dictionary's own translation of the headword appears in the translated
+sentence, and for the automatically mined WikiMatrix pairs that is required
+before the translation is shown at all.
 
 **Ranking is by usefulness, not by source.** Hand-written dictionary examples
 come first, then translated corpus sentences, then untranslated usage
@@ -307,9 +322,12 @@ Coverage of headwords that have at least one example:
 
 | | headwords | share |
 |---|---|---|
-| English | 20,428 | 58% |
-| Svenska | 18,028 | 24% |
-| 中文 | 26,643 | — |
+| English | 46,944 | 67% |
+| Svenska | 41,973 | 60% (was 19%) |
+| 中文 | 18,167 | — |
+
+What is left is mostly rare compounds and technical terms that no free
+corpus contains; for those, **Ask Claude** writes examples on demand.
 
 Sentences are filed under the **lemma**, using the inflection table, so a
 sentence containing *vattnet* is found under *vatten* and one containing *ran*
@@ -335,7 +353,7 @@ trilex/
   sync.py         sync client
   render.py       result → HTML (testable without Qt)
   gui.py          PySide6 UI
-  build/          fetch · core · kaikki · forms · examples · senseex · images · merge · wikt · trim
+  build/          fetch · core · kaikki · forms · examples · senseex · corpusex · images · merge · wikt · trim
 ```
 
 `dict.db` is plain SQLite with no extensions, so the same file works unchanged

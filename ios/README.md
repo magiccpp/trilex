@@ -4,6 +4,9 @@ A native SwiftUI app that reads the same `dict.db` as the desktop: search in any
 of the three languages, pinyin and inflected forms, typo suggestions,
 etymology, inflection tables, examples, illustrations and pronunciation audio,
 the wordbook and forgetting-curve review, and sync with the desktop's wordbook.
+The ✦ button on a word opens a chat with Claude Sonnet about how the word is
+used; it is optional and needs your own Anthropic API key (Settings → Ask
+Claude), which is kept in the Keychain.
 
 Requires **iOS 17** and **Xcode 16**.
 

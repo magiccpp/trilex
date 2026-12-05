@@ -294,7 +294,7 @@ def home():
 
 # Installer names are fixed by the build; match them exactly rather than
 # sanitising a caller-supplied path.
-_INSTALLER = re.compile(r"^thriauga-\d+\.\d+\.\d+-(linux\.tar\.gz|windows\.zip)$")
+_INSTALLER = re.compile(r"^thriauga-\d+\.\d+\.\d+-(linux\.tar\.gz|windows\.zip|macos\.tar\.gz)$")
 
 
 @app.get("/download/{name}")
